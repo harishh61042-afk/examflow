@@ -19,11 +19,11 @@ export default function ExamTimetable({ exams }: { exams: Exam[] }) {
           <tbody>
             {ordered(exams).map((exam) => (
               <tr key={exam.code}>
-                <td>{format(exam.day, { year: 'numeric', month: 'short', day: 'numeric' })}</td>
-                <td>{clock(exam.start, true)}–{clock(exam.start + (exam.duration ?? 120), true)}</td>
+                <td>{exam.day ? format(exam.day, { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}</td>
+                <td>{exam.day ? `${clock(exam.start, true)}${exam.duration ? `–${clock(exam.start + exam.duration, true)}` : ''}` : '—'}</td>
                 <td>{exam.name}</td>
-                <td>{exam.room}</td>
-                <td>{exam.teacher}</td>
+                <td>{exam.room || '—'}</td>
+                <td>{exam.teacher || '—'}</td>
                 <td>{(exam.students ?? []).join(', ')}</td>
               </tr>
             ))}

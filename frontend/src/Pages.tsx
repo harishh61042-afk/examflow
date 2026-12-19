@@ -394,7 +394,9 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
             classAssignmentRows.push(...sheetAssignments)
           }
           const examStudents = extractRows(['studentid', 'fullname'], normalizeExamHeader)
-          const registrations = extractRows(['studentid', 'examid', 'subjectcode', 'subjectname', 'durationminutes'], normalizeExamHeader)
+          const registrations = extractRows(['examid'], normalizeExamHeader)
+            ?? extractRows(['subjectcode'], normalizeExamHeader)
+            ?? extractRows(['subjectname'], normalizeExamHeader)
           const slots = extractRows(['slotid', 'date', 'starttime', 'endtime', 'isavailable'], normalizeExamHeader)
           const halls = extractRows(['hallid', 'hallname', 'capacity'], normalizeExamHeader)
           const faculty = extractRows(['facultyid', 'fullname', 'availableslotids', 'maxduties', 'maxdutiesperday'], normalizeExamHeader)
@@ -407,8 +409,8 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
       }
       const foundExamPackage = foundExamStudentHeaders || foundRegistrationHeaders || foundSlotHeaders || foundHallHeaders || foundFacultyHeaders
       if (foundExamPackage) {
-        if (!(foundExamStudentHeaders && foundRegistrationHeaders && foundSlotHeaders && foundHallHeaders && foundFacultyHeaders))
-          throw Error('The exam ZIP needs Students, Subject Registrations, Examination Slots, Examination Halls and Faculty workbooks.')
+        if (!foundRegistrationHeaders)
+          throw Error('Add exam or subject rows to create an exam timetable.')
         const response = await fetch('/api/schedule', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

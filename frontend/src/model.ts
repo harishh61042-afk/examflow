@@ -76,7 +76,7 @@ export function clashKinds(a: Exam, b: Exam) {
   const sharedStudents = a.students && b.students
     ? a.students.some((student) => b.students!.includes(student))
     : a.group === b.group
-  return [sharedStudents, a.room === b.room, a.teacher === b.teacher].flatMap((hit, i) =>
+  return [sharedStudents, Boolean(a.room && a.room === b.room), Boolean(a.teacher && a.teacher === b.teacher)].flatMap((hit, i) =>
     hit ? [i] : [],
   )
 }
