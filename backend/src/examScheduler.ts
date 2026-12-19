@@ -1,4 +1,4 @@
-import type { Exam } from './model'
+import type { Exam } from '../../frontend/src/model.ts'
 
 type Row = Record<string, string>
 type Slot = { id: string; day: string; start: number; end: number }

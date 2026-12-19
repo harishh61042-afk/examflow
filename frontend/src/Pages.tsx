@@ -17,7 +17,6 @@ import {
   type ImportedTimetable,
   type Restriction,
 } from './model'
-import { generateExamTimetable } from './examScheduler'
 
 export function Resources({ exams, open, fullTime }: ScheduleProps) {
   const { tab = 'halls' } = useParams()
@@ -411,10 +410,21 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
       if (foundExamPackage) {
         if (!(foundExamStudentHeaders && foundRegistrationHeaders && foundSlotHeaders && foundHallHeaders && foundFacultyHeaders))
           throw Error('The exam ZIP needs Students, Subject Registrations, Examination Slots, Examination Halls and Faculty workbooks.')
-        stage({
-          kind: 'exams',
-          exams: generateExamTimetable(examStudentRows, registrationRows, slotRows, hallRows, facultyRows),
+        const response = await fetch('/api/schedule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            studentRows: examStudentRows,
+            registrationRows,
+            slotRows,
+            hallRows,
+            facultyRows,
+          }),
         })
+        const result = await response.json() as { exams?: Exam[]; error?: string }
+        if (!response.ok) throw Error(result.error || 'Could not create the exam timetable.')
+        if (!result.exams?.length) throw Error('The server returned an empty timetable.')
+        stage({ kind: 'exams', exams: result.exams })
         return
       }
       if (!foundClassStudentHeaders) throw Error('Add a Students sheet with Roll Number and Class Number columns.')

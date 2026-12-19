@@ -4,7 +4,14 @@ A responsive exam officer dashboard built with React, TypeScript, Vite and Tailw
 
 ## Run locally
 
-Use Node.js 24 and npm. From this folder in PowerShell, run
+Use Node.js 24 and npm. The project is split into `frontend` and `backend`. Start the backend and frontend in separate PowerShell windows.
+
+```powershell
+Set-Location backend
+npm.cmd run dev
+```
+
+In a second window, run
 
 ```powershell
 Set-Location frontend
@@ -12,7 +19,7 @@ npm.cmd ci
 npm.cmd run dev -- --host 127.0.0.1
 ```
 
-Open the local URL Vite prints, normally [http://127.0.0.1:5173](http://127.0.0.1:5173). Once dependencies are installed, skip the install command on subsequent starts. Stop the server with Ctrl+C.
+Open the local URL Vite prints, normally [http://127.0.0.1:5173](http://127.0.0.1:5173). The Vite development server forwards timetable API requests to the backend on port 3001. Stop either server with Ctrl+C.
 
 ## Use the timetable
 
@@ -24,7 +31,7 @@ In **Help and contact**, expand the FAQ or copy a deletion request. The **Privac
 
 ## Scope
 
-This is a frontend scheduling workspace. It has no login, payment service, email delivery, shared database or server scheduler. Publishing sets a local status. The policy pages describe this version only.
+This project has a React frontend and a small Node.js backend for exam timetable generation. It has no login, payment service, email delivery or shared database. Publishing sets a local status. The policy pages describe this version only.
 
 Until a storage choice is made, changes stay in memory. **Use temporarily** remembers the choice and discards workspace changes on reload. **Save on device** stores both schedules, settings and notification history in this browser profile. The first time you open a previous version's saved workspace, you can keep it or confirm removal of the previous copy. Export any files you want to keep before clearing data.
 
