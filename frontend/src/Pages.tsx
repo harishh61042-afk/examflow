@@ -261,11 +261,8 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
   const [folderFiles, setFolderFiles] = useState<File[]>([])
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const [loading, setLoading] = useState(false)
-  const [pickerOpen, setPickerOpen] = useState(false)
   const [dragging, setDragging] = useState(false)
   const filePicker = useRef<HTMLInputElement>(null)
-  const zipPicker = useRef<HTMLInputElement>(null)
-  const folderPicker = useRef<HTMLInputElement>(null)
 
   async function filesFromEntry(entry: FileSystemEntry): Promise<File[]> {
     if (entry.isFile) {
@@ -310,7 +307,6 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
     }
     setFolderFiles(files)
     setSelectedFiles(files)
-    setPickerOpen(false)
     stage(null)
     show('')
   }
@@ -495,77 +491,27 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
           void receiveFiles(event.dataTransfer)
         }}
       >
-        <div className="import-control">
-          <button
-            className="btn neutral import-selector"
-            type="button"
-            aria-label="Import data"
-            aria-expanded={pickerOpen}
-            onClick={() => setPickerOpen((open) => !open)}
-          >Import data</button>
-          {pickerOpen && (
-            <div className="import-menu" role="group" aria-label="Choose what to import">
-              <button type="button" onClick={() => { setPickerOpen(false); filePicker.current?.click() }}>Excel files</button>
-              <button type="button" onClick={() => { setPickerOpen(false); zipPicker.current?.click() }}>ZIP files</button>
-              <button type="button" onClick={() => { setPickerOpen(false); folderPicker.current?.click() }}>Folder</button>
-            </div>
-          )}
-        </div>
+        <button
+          className="btn neutral import-selector"
+          type="button"
+          aria-label="Add File"
+          onClick={() => filePicker.current?.click()}
+        >Add File</button>
         <input
           className="sr-only"
-          aria-label="Choose Excel files"
+          aria-label="Choose Excel or ZIP files"
           type="file"
           multiple
-          accept=".xlsx,.xls,.xlsm,.xlsb"
+          accept=".xlsx,.xls,.xlsm,.xlsb,.zip"
           tabIndex={-1}
           ref={filePicker}
           onChange={(e) => {
             const files = Array.from(e.target.files ?? [])
             setFolderFiles(files)
             setSelectedFiles(files)
-            setPickerOpen(false)
             e.target.value = ''
             stage(null)
-            show(files.length ? '' : 'No Excel workbooks selected.')
-          }}
-        />
-        <input
-          className="sr-only"
-          aria-label="Choose ZIP files"
-          type="file"
-          multiple
-          accept=".zip"
-          tabIndex={-1}
-          ref={zipPicker}
-          onChange={(event) => {
-            const files = Array.from(event.target.files ?? [])
-            setFolderFiles(files)
-            setSelectedFiles(files)
-            setPickerOpen(false)
-            event.target.value = ''
-            stage(null)
-            show(files.length ? '' : 'No ZIP files selected.')
-          }}
-        />
-        <input
-          className="sr-only"
-          aria-label="Excel folder"
-          type="file"
-          multiple
-          accept=".xlsx,.xls,.xlsm,.xlsb,.zip"
-          tabIndex={-1}
-          ref={(input) => {
-            folderPicker.current = input
-            input?.setAttribute('webkitdirectory', '')
-          }}
-          onChange={(event) => {
-          const files = Array.from(event.target.files ?? []).filter((file) => /\.(xlsx|xls|xlsm|xlsb|zip)$/i.test(file.name))
-            setFolderFiles(files)
-            setSelectedFiles(files)
-            setPickerOpen(false)
-            event.target.value = ''
-            stage(null)
-            show(files.length ? '' : 'No Excel workbooks found in that folder.')
+            show(files.length ? '' : 'No files selected.')
           }}
         />
       {!!folderFiles.length && (
