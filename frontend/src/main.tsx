@@ -212,8 +212,13 @@ function App() {
   }, [modal])
   const lastPath = useRef(path)
   useEffect(() => {
-    document.title = title + ' | ExamFlow'
+    const pageTitle = title + ' | ExamFlow AI'
+    document.title = pageTitle
     document.querySelector('meta[name="description"]')?.setAttribute('content', description)
+    document.querySelector('meta[property="og:title"]')?.setAttribute('content', pageTitle)
+    document.querySelector('meta[property="og:description"]')?.setAttribute('content', description)
+    document.querySelector('meta[name="twitter:title"]')?.setAttribute('content', pageTitle)
+    document.querySelector('meta[name="twitter:description"]')?.setAttribute('content', description)
     window.scrollTo(0, 0)
     setModal(null)
     if (lastPath.current !== path) main.current?.focus({ preventScroll: true })

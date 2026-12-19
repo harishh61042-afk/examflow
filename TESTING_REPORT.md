@@ -11,6 +11,8 @@
 | FastAPI health route | Passed |
 | Large ZIP via generation API | Completed; all 40 exam groups and 2,319 unique registration pairs represented in the draft |
 | Large ZIP through browser import | Passed; review status displayed and no browser runtime errors |
+| Browser workbook smoke test | Passed; import, render, local publish and mobile navigation |
+| Site quality sweep | Passed; 14 routes, both themes, 11 widths, dynamic metadata, reduced motion, focus visibility and axe WCAG AA |
 
 The ZIP result was `INFEASIBLE` / `NEEDS_REVIEW`: 19 available slots, conflict clique lower bound 28, 19 actual overlap pairs in the diagnostic schedule. Validation failed and approval remained disabled. This is an expected safe outcome for the supplied data, not a successful feasible schedule.
 

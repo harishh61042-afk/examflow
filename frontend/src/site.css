@@ -77,7 +77,7 @@ nav a,
 .mobile-links a,
 .week button,
 .round {
-  transition: none;
+  transition: box-shadow 180ms ease, transform 180ms ease;
 }
 .duty-list:focus-visible {
   outline: 3px solid var(--focus);
@@ -87,10 +87,11 @@ nav a,
   background: var(--panel);
 }
 .btn {
-  white-space: normal;
+  white-space: nowrap;
   text-align: center;
   min-height: 43px;
   padding-block: 9px;
+  font-weight: 600;
 }
 .paste-target {
   border: 1px solid var(--edge);
@@ -394,7 +395,7 @@ summary:hover {
 .consent {
   position: fixed;
   inset-inline: 4%;
-  max-height: 44vh;
+  max-height: 44svh;
   overflow: auto;
   bottom: 12px;
   background: var(--control);
@@ -489,6 +490,7 @@ html:has(.consent) {
 }
 .spin {
   animation: turn 1s linear infinite;
+  will-change: transform;
 }
 @keyframes turn {
   to {
@@ -496,7 +498,9 @@ html:has(.consent) {
   }
 }
 .table-wrap {
-  overflow: visible;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 table {
   white-space: normal;
@@ -672,7 +676,7 @@ table th {
     display: block;
     font-size: 12px;
     color: var(--muted);
-    font-weight: 430;
+    font-weight: 550;
   }
 }
 @media (max-width: 720px) {
@@ -825,6 +829,25 @@ table th {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+dialog[open] {
+  animation: dialog-enter 180ms ease-out both;
+}
+@keyframes dialog-enter {
+  from { opacity: 0; transform: translateY(5px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (max-width: 720px) {
+  .shell {
+    width: min(94%, 1390px);
+  }
+  .actions {
+    flex-wrap: wrap;
+  }
+  .actions .btn,
+  .inline-actions .btn {
+    flex: 1 1 auto;
   }
 }
 @media print {

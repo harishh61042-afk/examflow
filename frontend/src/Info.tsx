@@ -16,6 +16,7 @@ export const pages: Record<string, [string, string]> = {
   '/resources': ['Resources', 'View halls, invigilators and exam groups.'],
   '/resources/halls': ['Exam halls', 'Find the sessions assigned to each hall.'],
   '/resources/faculty': ['Invigilators', 'Review exam supervision duties by invigilator.'],
+  '/resources/groups': ['Exam groups', 'Review the examination sessions assigned to each student group.'],
   '/reports': ['Reports', 'Print or export timetables, hall schedules and invigilation rosters.'],
   '/what-if': [
     'What-if simulation',
