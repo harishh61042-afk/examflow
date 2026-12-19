@@ -112,9 +112,10 @@ nav a,
   box-shadow: 0 0 0 4px #ffda5833;
 }
 .import-selector {
-  min-width: 220px;
-  min-height: 50px;
-  font-size: 16px;
+  min-width: 120px;
+  min-height: 40px;
+  padding: 8px 16px;
+  font-size: 14px;
   font-weight: 650;
 }
 .import-file-list {
