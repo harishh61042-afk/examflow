@@ -663,6 +663,9 @@ dialog {
   color: inherit;
   background: #fffefa;
 }
+dialog:has(.import-panel) {
+  width: min(92vw, 560px);
+}
 dialog::backdrop {
   background: #20212552;
   backdrop-filter: blur(5px);

@@ -93,18 +93,78 @@ nav a,
   padding-block: 9px;
 }
 .paste-target {
-  border: 1px dashed var(--edge);
-  border-radius: 10px;
-  padding: 14px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: 28px 20px;
+  min-height: 116px;
+  display: grid;
+  place-items: center;
   background: var(--panel);
-  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
 .paste-target:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
+.paste-target.is-dragging {
+  border-color: #bd8b00;
+  background: color-mix(in srgb, var(--panel) 84%, #ffda58);
+  box-shadow: 0 0 0 4px #ffda5833;
+}
+.import-control {
+  position: relative;
+  width: min(100%, 260px);
+}
 .import-selector {
-  min-width: 160px;
+  width: 100%;
+  min-height: 50px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.import-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 14px 32px #20212520;
+}
+.import-menu button {
+  display: block;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+}
+.import-menu button:hover,
+.import-menu button:focus-visible {
+  background: color-mix(in srgb, var(--panel) 75%, #ffda58);
+  outline: none;
+}
+.import-file-list {
+  width: 100%;
+  max-height: 220px;
+  overflow: auto;
+  border-top: 1px solid var(--edge);
+}
+.import-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--edge);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.import-panel > .btn.yellow {
+  margin-top: 14px;
 }
 .heading {
   margin: 8px 0 22px;

@@ -261,6 +261,8 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
   const [folderFiles, setFolderFiles] = useState<File[]>([])
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const [loading, setLoading] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const filePicker = useRef<HTMLInputElement>(null)
   const zipPicker = useRef<HTMLInputElement>(null)
   const folderPicker = useRef<HTMLInputElement>(null)
@@ -308,6 +310,7 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
     }
     setFolderFiles(files)
     setSelectedFiles(files)
+    setPickerOpen(false)
     stage(null)
     show('')
   }
@@ -472,38 +475,42 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
   return (
     <div>
       <div
-        className="paste-target my-4"
+        className={`paste-target import-panel my-4${dragging ? ' is-dragging' : ''}`}
         tabIndex={0}
-        aria-label="Import Excel files or folders"
+        aria-label="Import data"
         onPaste={(event) => {
           const hasFile = event.clipboardData.files.length > 0 || Array.from(event.clipboardData.items).some((item) => item.kind === 'file')
           if (!hasFile) return
           event.preventDefault()
           void receiveFiles(event.clipboardData)
         }}
+        onDragEnter={(event) => { event.preventDefault(); setDragging(true) }}
         onDragOver={(event) => event.preventDefault()}
+        onDragLeave={(event) => {
+          if (event.target === event.currentTarget) setDragging(false)
+        }}
         onDrop={(event) => {
           event.preventDefault()
+          setDragging(false)
           void receiveFiles(event.dataTransfer)
         }}
       >
-        <select
-          className="btn neutral import-selector"
-          aria-label="Import data"
-          defaultValue=""
-          onChange={(event) => {
-            const mode = event.target.value
-            event.target.value = ''
-            if (mode === 'files') filePicker.current?.click()
-            if (mode === 'zip') zipPicker.current?.click()
-            if (mode === 'folder') folderPicker.current?.click()
-          }}
-        >
-          <option value="" disabled>Import data</option>
-          <option value="files">Excel files</option>
-          <option value="zip">ZIP files</option>
-          <option value="folder">Folder</option>
-        </select>
+        <div className="import-control">
+          <button
+            className="btn neutral import-selector"
+            type="button"
+            aria-label="Import data"
+            aria-expanded={pickerOpen}
+            onClick={() => setPickerOpen((open) => !open)}
+          >Import data</button>
+          {pickerOpen && (
+            <div className="import-menu" role="group" aria-label="Choose what to import">
+              <button type="button" onClick={() => { setPickerOpen(false); filePicker.current?.click() }}>Excel files</button>
+              <button type="button" onClick={() => { setPickerOpen(false); zipPicker.current?.click() }}>ZIP files</button>
+              <button type="button" onClick={() => { setPickerOpen(false); folderPicker.current?.click() }}>Folder</button>
+            </div>
+          )}
+        </div>
         <input
           className="sr-only"
           aria-label="Choose Excel files"
@@ -516,6 +523,7 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
             const files = Array.from(e.target.files ?? [])
             setFolderFiles(files)
             setSelectedFiles(files)
+            setPickerOpen(false)
             e.target.value = ''
             stage(null)
             show(files.length ? '' : 'No Excel workbooks selected.')
@@ -533,6 +541,7 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
             const files = Array.from(event.target.files ?? [])
             setFolderFiles(files)
             setSelectedFiles(files)
+            setPickerOpen(false)
             event.target.value = ''
             stage(null)
             show(files.length ? '' : 'No ZIP files selected.')
@@ -553,15 +562,16 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
           const files = Array.from(event.target.files ?? []).filter((file) => /\.(xlsx|xls|xlsm|xlsb|zip)$/i.test(file.name))
             setFolderFiles(files)
             setSelectedFiles(files)
+            setPickerOpen(false)
             event.target.value = ''
             stage(null)
             show(files.length ? '' : 'No Excel workbooks found in that folder.')
           }}
         />
       {!!folderFiles.length && (
-        <section className="my-4" aria-label="Excel files selected for import">
+        <section className="import-file-list my-4" aria-label="Files selected for import">
           {folderFiles.map((file, index) => (
-            <label className="choice between" key={`${file.name}-${file.size}-${file.lastModified}-${index}`}>
+            <label className="import-file between" key={`${file.name}-${file.size}-${file.lastModified}-${index}`}>
               {file.webkitRelativePath || file.name}
               <input
                 type="checkbox"
@@ -576,7 +586,7 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
             </label>
           ))}
           <button className="btn yellow mt-4" type="button" disabled={!selectedFiles.length || loading} onClick={() => void upload(selectedFiles)}>
-            {loading ? 'Preparing timetable…' : 'Create timetable from selected files'}
+            {loading ? 'Preparing timetable...' : 'Create timetable'}
           </button>
         </section>
       )}
