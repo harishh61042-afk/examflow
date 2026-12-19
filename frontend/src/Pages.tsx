@@ -18,6 +18,8 @@ import {
   type Restriction,
 } from './model'
 
+type GeneratedResult = { exams?: Exam[]; report?: import('./model').EngineReport; generation_id?: string }
+
 export function Resources({ exams, open, fullTime }: ScheduleProps) {
   const { tab = 'halls' } = useParams()
   const [focus, setFocus] = useState(-1)
@@ -411,7 +413,7 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
       if (foundExamPackage) {
         if (!foundRegistrationHeaders)
           throw Error('Add exam or subject rows to create an exam timetable.')
-        const response = await fetch('/api/schedule', {
+        const response = await fetch('/api/generations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -422,10 +424,27 @@ export function ImportForm({ save }: { save: (timetable: ImportedTimetable) => v
             facultyRows,
           }),
         })
-        const result = await response.json() as { exams?: Exam[]; error?: string }
-        if (!response.ok) throw Error(result.error || 'Could not create the exam timetable.')
-        if (!result.exams?.length) throw Error('The server returned an empty timetable.')
-        stage({ kind: 'exams', exams: result.exams })
+        const job = await response.json() as { id?: string; detail?: string }
+        if (!response.ok || !job.id) throw Error(job.detail || 'Could not start timetable generation.')
+        let result: GeneratedResult | null = null
+        for (let attempt = 0; attempt < 240; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 500))
+          const progress = await fetch(`/api/generations/${job.id}`)
+          const state = await progress.json() as { status?: string; result?: GeneratedResult | null; error?: string }
+          if (!progress.ok) throw Error(state.error || 'Could not check timetable generation progress.')
+          if (state.status === 'FAILED') throw Error(state.error || 'Timetable generation failed.')
+          if (state.status === 'COMPLETED') {
+            result = state.result ?? null
+            break
+          }
+        }
+        if (!result?.exams?.length) throw Error('Timetable generation is still running or returned no exam rows.')
+        stage({
+          kind: 'exams',
+          exams: result.exams,
+          report: result.report,
+          generationId: result.generation_id || job.id,
+        })
         return
       }
       if (!foundClassStudentHeaders) throw Error('Add a Students sheet with Roll Number and Class Number columns.')

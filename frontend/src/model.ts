@@ -30,15 +30,37 @@ export type Exam = {
 export type StudentClass = { rollNumber: string; classNumber: string }
 export type ClassTeacher = { classNumber: string; teacherName: string }
 export type ClassTimetable = { students: StudentClass[]; assignments: ClassTeacher[] }
+export type EngineReport = {
+  status?: string
+  solver_status?: string
+  hard_constraint_reason?: string | null
+  total_examinations?: number
+  total_registered_students?: number
+  generation_id?: string
+  version_id?: number
+  execution_seconds?: number
+  objective_value?: number | null
+  approval_allowed?: boolean
+  validation?: { status: string; hard_constraint_violations: number; total_hard_constraints_checked?: number; violations: { code: string; message: string; affected_examinations?: string[]; affected_students?: string[]; suggested_corrective_action?: string }[]; approval_allowed: boolean }
+  conflicts?: { total_examinations?: number; total_conflict_relationships?: number; high_conflict_examinations?: number; students_affected_by_potential_clashes?: number; actual_student_overlap_pairs?: number; conflict_edges?: { exam_a: string; exam_b: string; common_students: number; severity: number }[] }
+  resource_metrics?: { hall_utilization_percent?: number | null; faculty_workload_balance_percent?: number; room_split_examinations?: number }
+  alternatives?: { profile: string; solver_status: string; objective_value: number | null; hard_constraint_violations: number; average_preparation_gap_minutes: number | null; minimum_preparation_gap_minutes: number | null; same_day_students: number; consecutive_students: number; hall_utilization_percent: number | null; faculty_workload_balance_percent: number; room_split_examinations: number; quality_score: number | null }[]
+  quality_score?: number | null
+  quality_formula?: string
+  fairness?: { average_preparation_gap_minutes?: number | null; minimum_preparation_gap_minutes?: number | null; students_with_same_day_exams?: string[]; students_with_consecutive_exams?: string[]; maximum_exams_per_student_per_day?: number; workload_distribution?: Record<string, number>; fairness_score?: number; fairness_formula?: string }
+  alternative_schedules?: { profile: string; exams: Exam[]; metrics: Record<string, number | null>; objective_value: number | null }[]
+}
 export type ImportedTimetable =
   | { kind: 'classes'; classTimetable: ClassTimetable }
-  | { kind: 'exams'; exams: Exam[] }
+  | { kind: 'exams'; exams: Exam[]; report?: EngineReport; generationId?: string }
 export type Cycle = {
   name: string
   exams: Exam[]
   published: boolean
   notices: string[]
   classTimetable?: ClassTimetable
+  engineReport?: EngineReport
+  generationId?: string
 }
 export type Conflict = { kind: number; a: Exam; b: Exam }
 export const conflictLabels = ['Group overlaps', 'Hall clashes', 'Invigilator overlaps']

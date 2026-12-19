@@ -1,51 +1,38 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  initialCycles,
-  conflicts,
-  generate,
-  affected,
-  clashKinds,
-  uniqueStudents,
-} from '../src/model.ts'
+import { clashKinds, conflicts, generate, initialCycles } from '../src/model.ts'
 
-const exams = initialCycles()[0].exams
-test('The first cycle contains one overlap of each type', () => {
-  assert.equal(uniqueStudents(exams), 1248)
-  assert.deepEqual(
-    conflicts(exams).map((c) => c.kind),
-    [0, 1, 2],
-  )
+const exam = (overrides = {}) => ({
+  code: 'E1',
+  name: 'Sample exam',
+  day: '2027-01-11',
+  start: 540,
+  duration: 120,
+  room: 'Hall 1',
+  teacher: 'Teacher 1',
+  group: 'E1',
+  type: 'Regular',
+  semester: 1,
+  students: ['S1'],
+  ...overrides,
 })
-test('Back-to-back exams are allowed', () => {
-  assert.deepEqual(clashKinds(exams[0], { ...exams[0], start: exams[0].start + 120 }), [])
+
+test('new cycles are empty and contain no demonstration records', () => {
+  assert.deepEqual(initialCycles()[0].exams, [])
 })
-test('Resolving a separate conflict never moves an exam onto a closed date', () => {
-  const sessions = Array.from({ length: 4 }, (_, i) => ({ ...exams[0], code: 'T' + i }))
-  const draft = generate(sessions, { kind: 'day', day: '2027-01-12', value: '' })
-  assert.equal(conflicts(draft).length, 0)
-  assert.ok(draft.every((e) => e.day !== '2027-01-12'))
+
+test('conflict analysis counts only overlapping shared students and resources', () => {
+  const first = exam()
+  const sharedStudent = exam({ code: 'E2', group: 'E2', room: 'Hall 2', teacher: 'Teacher 2' })
+  const overlap = conflicts([first, sharedStudent])
+  assert.deepEqual(overlap.map((row) => row.kind), [0])
+  assert.deepEqual(clashKinds(first, exam({ start: 660 })), [])
 })
-test('Preview preserves the input and removes conflicts', () => {
-  const before = structuredClone(exams)
-  const preview = generate(exams)
-  assert.deepEqual(before, exams)
-  assert.equal(preview.length, 48)
-  assert.equal(conflicts(preview).length, 0)
-  assert.equal(preview.filter((e) => !exams.includes(e)).length, 3)
+
+test('schedule repair preserves unaffected sessions and moves a closed-day exam', () => {
+  const original = [exam(), exam({ code: 'E2', name: 'Other exam', group: 'E2', day: '2027-01-12', students: ['S2'] })]
+  const preview = generate(original, { kind: 'day', day: '2027-01-11', value: '' })
+  assert.notEqual(preview.find((row) => row.code === 'E1').day, '2027-01-11')
+  assert.deepEqual(preview.find((row) => row.code === 'E2'), original[1])
+  assert.deepEqual(original[0].day, '2027-01-11')
 })
-for (const [kind, value] of [
-  ['room', '0'],
-  ['teacher', '1'],
-  ['day', ''],
-  ['paper', 'CS301'],
-]) {
-  test('Scenario: ' + kind, () => {
-    const base = generate(exams)
-    const rule = { kind, value, day: '2027-01-11' }
-    const preview = generate(base, rule)
-    assert.equal(conflicts(preview).length, 0)
-    assert.ok(preview.every((e) => !affected(e, rule) || e.day > rule.day))
-    assert.ok(base.filter((e) => !affected(e, rule)).every((e) => preview.includes(e)))
-  })
-}

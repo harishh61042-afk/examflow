@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: examflow
+      POSTGRES_PASSWORD: examflow
+      POSTGRES_DB: examflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - examflow-postgres:/var/lib/postgresql/data
+
+volumes:
+  examflow-postgres:

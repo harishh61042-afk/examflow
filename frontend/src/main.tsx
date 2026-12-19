@@ -232,6 +232,8 @@ function App() {
           : {
               ...cycle,
               exams: ordered(list),
+              engineReport: undefined,
+              generationId: undefined,
               published,
               notices: [action, ...cycle.notices].slice(0, 12),
             },
@@ -249,6 +251,8 @@ function App() {
               ...c,
               exams: timetable.kind === 'exams' ? timetable.exams : [],
               classTimetable: timetable.kind === 'classes' ? timetable.classTimetable : undefined,
+              engineReport: timetable.kind === 'exams' ? timetable.report : undefined,
+              generationId: timetable.kind === 'exams' ? timetable.generationId : undefined,
               published: false,
               notices: ['Timetable created', ...c.notices].slice(0, 12),
             }
@@ -412,6 +416,8 @@ function App() {
                 {(title === 'Timetable' || !issues.length) && !cycle.published ? (
                   <button
                     className="btn yellow"
+                    disabled={!!cycle.engineReport}
+                    title={cycle.engineReport ? 'Use the validated server approval control in the timetable results.' : undefined}
                     onClick={() => setModal(issues.length ? 'conflicts' : 'publish')}
                   >
                     <Send size={17} />
@@ -428,7 +434,7 @@ function App() {
             <Routes>
               <Route
                 path="/"
-                element={exams.length ? <ExamTimetable exams={exams} /> : <ClassTimetableView timetable={cycle.classTimetable} />}
+                element={exams.length ? <ExamTimetable exams={exams} report={cycle.engineReport} generationId={cycle.generationId} /> : <ClassTimetableView timetable={cycle.classTimetable} />}
               />
               <Route path="/timetable" element={<Timetable {...props} />} />
               <Route path="/resources/:tab?" element={<Resources {...props} />} />

@@ -5,3 +5,10 @@ dist/
 .test-output/
 *.log
 /ExamFlow-project.zip
+backend/.venv/
+backend/.env
+backend/__pycache__/
+backend/**/__pycache__/
+backend/.pytest_cache/
+backend/*.db
+backend/*.db-*
