@@ -42,11 +42,15 @@ def run_generation(job_id: str, payload: dict):
             job.stage = "Analyzing examination conflicts"
             job.progress = 10
             session.commit()
-            result = generate_timetable(payload)
+            def report_stage(stage: str):
+                job.stage = stage
+                session.commit()
+
+            result = generate_timetable(payload, on_stage=report_stage, fast_diagnostic=True)
             job = session.get(GenerationJob, job_id)
             if not job:
                 return
-            job.stage = "Validating timetable"
+            job.stage = "Saving timetable and validation results"
             job.progress = 85
             session.commit()
             result["generation_id"] = job_id

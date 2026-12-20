@@ -756,9 +756,19 @@ table th {
     gap: 4px;
   }
   .header-right .round,
+  .header-right .search-trigger,
   .mobile {
     width: 31px;
     height: 34px;
+  }
+  .search-trigger {
+    min-width: 31px;
+    justify-content: center;
+    padding: 0;
+  }
+  .search-trigger span,
+  .search-trigger kbd {
+    display: none;
   }
   .brand {
     font-size: 18px;
@@ -797,6 +807,7 @@ table th {
     gap: 2px;
   }
   .header-right .round,
+  .header-right .search-trigger,
   .mobile {
     width: 29px;
     height: 32px;
@@ -881,3 +892,27 @@ dialog[open] {
     content-visibility: visible;
   }
 }
+
+/* Layout for the workspace and import controls */
+.brand-group,nav a,.mobile-links a,.badge,.guide h3,.import-file label,.datasets li,.metrics dt {display:flex;align-items:center;gap:8px}
+.brand b,.badge {font-size:12px;color:var(--muted)}
+.btn.primary {background:#2563eb;color:white}
+.btn.danger {background:#b91c1c;color:white}
+.modal-head,.intro p,.guide article,.import-panel section,.import-panel p {margin-bottom:16px}
+.intro p,.guide p,.import-panel p {margin-top:8px}
+.guide {margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
+.guide>div,.metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:20px}
+.guide article {display:flex;gap:12px;margin-top:16px}
+.calendar-art {display:none}
+.metrics dd {font-size:24px;font-weight:650}
+.toolbar label,.card label:not(.choice) {display:grid;gap:4px;min-width:0;max-width:100%}
+.toolbar {align-items:end}
+.import-file label {flex:1;min-width:0}
+.import-file small {display:block}
+.paste-target {text-align:center;gap:8px;margin-bottom:16px}
+.datasets {margin:12px 0}
+.import-panel .btn {margin-top:12px}
+.warn {color:var(--muted);font-weight:bold}
+.bad {color:var(--alert)}
+@media(max-width:1140px){nav{display:none}.mobile{display:flex}}
+@media(max-width:530px){.brand b{display:none}.brand-group{gap:3px}}

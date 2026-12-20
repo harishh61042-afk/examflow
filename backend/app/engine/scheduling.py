@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from collections import Counter, defaultdict
 from datetime import date
 from time import perf_counter
@@ -166,7 +167,7 @@ def _and_var(model, left, right, name):
     return both
 
 
-def _solve_once(data: dict, raw: dict, profile_name: str, relax_conflicts: bool, excluded: list[list[str]] | None = None) -> dict:
+def _solve_once(data: dict, raw: dict, profile_name: str, relax_conflicts: bool, excluded: list[list[str]] | None = None, *, graph: nx.Graph | None = None, on_stage: Callable[[str], None] | None = None) -> dict:
     exams, slots, halls, faculty = data["exams"], data["slots"], data["halls"], data["faculty"]
     config = raw.get("config") or {}
     weights = config.get("weights") or {}
@@ -182,8 +183,8 @@ def _solve_once(data: dict, raw: dict, profile_name: str, relax_conflicts: bool,
             "execution_seconds": perf_counter() - started,
         }
 
-    analysis = build_conflict_analysis(raw.get("registrationRows", []), raw.get("studentRows", []), exams)
-    graph: nx.Graph = analysis["graph"]
+    if graph is None:
+        graph = build_conflict_analysis(raw.get("registrationRows", []), raw.get("studentRows", []), exams)["graph"]
     code_index = {exam["code"]: index for index, exam in enumerate(exams)}
     model = cp_model.CpModel()
     x = {}
@@ -319,6 +320,20 @@ def _solve_once(data: dict, raw: dict, profile_name: str, relax_conflicts: bool,
     minimum_gap = int(config.get("minimum_preparation_minutes") or config.get("minimumPreparationMinutes") or 720)
     consecutive_gap = int(config.get("consecutive_gap_minutes") or config.get("consecutiveGapMinutes") or 90)
 
+    # Slot times repeat across every conflict edge. Keep the same iteration
+    # order and compute only the date-dependent part of the gap once.
+    slot_pairs = []
+    for left_j, left_slot in enumerate(slots):
+        for right_j, right_slot in enumerate(slots):
+            if left_j == right_j or (left_slot["day"], left_slot["start"]) > (right_slot["day"], right_slot["start"]):
+                continue
+            try:
+                day_gap = (date.fromisoformat(right_slot["day"]) - date.fromisoformat(left_slot["day"])).days
+            except ValueError:
+                continue
+            interval = day_gap * 1440 + right_slot["start"] - left_slot["start"]
+            slot_pairs.append((left_j, right_j, day_gap, interval, left_slot["end"] - left_slot["start"]))
+
     for left_code, right_code, edge in graph.edges(data=True):
         if left_code not in code_index or right_code not in code_index:
             continue
@@ -332,29 +347,17 @@ def _solve_once(data: dict, raw: dict, profile_name: str, relax_conflicts: bool,
                     penalty_terms.append(same_day_weight * shared_count * both)
         if not consecutive_weight and not preparation_weight:
             continue
-        for left_j, left_slot in enumerate(slots):
-            if (left_i, left_j) not in x:
+        duration = exams[left_i].get("duration")
+        threshold = max(minimum_gap, consecutive_gap + 1)
+        for left_j, right_j, day_gap, interval, slot_length in slot_pairs:
+            gap = interval - (duration or slot_length)
+            if gap < 0 or gap >= threshold or (left_i, left_j) not in x or (right_i, right_j) not in x:
                 continue
-            for right_j, right_slot in enumerate(slots):
-                if (right_i, right_j) not in x or left_j == right_j:
-                    continue
-                try:
-                    day_gap = (date.fromisoformat(right_slot["day"]) - date.fromisoformat(left_slot["day"])).days
-                except ValueError:
-                    continue
-                left_duration = exams[left_i].get("duration") or (left_slot["end"] - left_slot["start"])
-                right_duration = exams[right_i].get("duration") or (right_slot["end"] - right_slot["start"])
-                if (left_slot["day"], left_slot["start"]) <= (right_slot["day"], right_slot["start"]):
-                    gap = day_gap * 1440 + right_slot["start"] - left_slot["start"] - left_duration
-                    if gap < 0:
-                        continue
-                    if gap >= max(minimum_gap, consecutive_gap + 1):
-                        continue
-                    both = _and_var(model, x[(left_i, left_j)], x[(right_i, right_j)], f"gap_{left_i}_{right_i}_{left_j}_{right_j}")
-                    if consecutive_weight and day_gap == 0 and gap <= consecutive_gap:
-                        penalty_terms.append(consecutive_weight * shared_count * both)
-                    if preparation_weight and gap < minimum_gap:
-                        penalty_terms.append(preparation_weight * shared_count * (minimum_gap - gap) * both)
+            both = _and_var(model, x[(left_i, left_j)], x[(right_i, right_j)], f"gap_{left_i}_{right_i}_{left_j}_{right_j}")
+            if consecutive_weight and day_gap == 0 and gap <= consecutive_gap:
+                penalty_terms.append(consecutive_weight * shared_count * both)
+            if preparation_weight and gap < minimum_gap:
+                penalty_terms.append(preparation_weight * shared_count * (minimum_gap - gap) * both)
 
     split_weight = int(weights.get("room_splitting", 8)) * profile["resource"]
     utilization_weight = int(weights.get("hall_utilization", 2)) * profile["resource"]
@@ -396,9 +399,8 @@ def _solve_once(data: dict, raw: dict, profile_name: str, relax_conflicts: bool,
                 stability_terms.append(stability_weight)
 
     objective_terms = conflict_cost_terms + penalty_terms + resource_terms + faculty_terms + stability_terms
-    objective = sum(objective_terms)
     if objective_terms:
-        model.minimize(objective)
+        model.minimize(cp_model.LinearExpr.sum(objective_terms))
     for previous in excluded or []:
         changed = [x[(i, j)] for i, code in enumerate([exam["code"] for exam in exams]) for j, slot in enumerate(slots) if code == previous[i] and (i, j) in x]
         if changed:
@@ -409,6 +411,8 @@ def _solve_once(data: dict, raw: dict, profile_name: str, relax_conflicts: bool,
     time_limit = min(max(requested_limit, 10 if relax_conflicts else requested_limit), 30)
     solver.parameters.max_time_in_seconds = time_limit
     solver.parameters.num_search_workers = 8
+    if on_stage:
+        on_stage("Optimizing a review draft" if relax_conflicts else f"Optimizing · {profile_name}")
     status = solver.solve(model)
     status_name = solver.status_name(status)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -533,16 +537,16 @@ def _metrics(exams: list[dict], payload: dict, validation: dict) -> dict:
     }
 
 
-def _diagnostic_schedule(data: dict, payload: dict) -> list[dict]:
-    """Deterministic, explicitly unapproved fallback used only after CP-SAT returns no suggestion."""
+def _diagnostic_schedule(data: dict, payload: dict, graph: nx.Graph | None = None) -> list[dict]:
+    """Deterministic review draft. Never an approved solver solution."""
     exams, slots, halls, faculty = data["exams"], data["slots"], data["halls"], data["faculty"]
     config = payload.get("config") or {}
     blocked_slots = set(config.get("unavailable_slot_ids") or config.get("unavailableSlotIds") or [])
     blocked_days = set(config.get("unavailable_days") or config.get("unavailableDays") or [])
     blocked_halls = set(config.get("unavailable_hall_ids") or config.get("unavailableHallIds") or [])
     blocked_faculty = set(config.get("unavailable_faculty_ids") or config.get("unavailableFacultyIds") or [])
-    registrations = build_conflict_analysis(payload.get("registrationRows", []), payload.get("studentRows", []), exams)
-    graph = registrations["graph"]
+    if graph is None:
+        graph = build_conflict_analysis(payload.get("registrationRows", []), payload.get("studentRows", []), exams)["graph"]
     ordered_exams = sorted(exams, key=lambda exam: (-graph.degree(exam["code"], weight="weight"), -len(exam["students"]), exam["code"]))
     placed = []
     hall_use = []
@@ -556,18 +560,21 @@ def _diagnostic_schedule(data: dict, payload: dict) -> list[dict]:
 
     for exam in ordered_exams:
         candidates = [slot for slot in slots if slot["id"] not in blocked_slots and slot["day"] not in blocked_days and (not exam.get("duration") or slot["end"] - slot["start"] >= exam["duration"])]
+        registered = set(exam["students"])
         def score(slot):
             shared = set()
-            same_day = set()
+            day_exam_counts = Counter()
+            resource_load = 0
             for previous in placed:
-                students = set(exam["students"]) & set(previous["students"])
+                if slot["day"] != previous["slot"]["day"]:
+                    continue
+                students = registered.intersection(previous["students"])
+                day_exam_counts.update(students)
                 if times_overlap(slot, previous["slot"]):
                     shared.update(students)
-                if slot["day"] == previous["slot"]["day"]:
-                    same_day.update(students)
-            day_exam_counts = Counter(student for previous in placed if previous["slot"]["day"] == slot["day"] for student in set(exam["students"]) & set(previous["students"]))
+                    resource_load += 1
             daily_overflow = sum(max(0, count + 1 - max_daily) for count in day_exam_counts.values())
-            resource_load = sum(1 for item in placed if times_overlap(slot, item["slot"]))
+            same_day = day_exam_counts.keys()
             return (len(shared) * 1_000_000 + daily_overflow * 100_000 + len(same_day) * 1_000 + resource_load * 10, slot["day"], slot["start"], slot["id"])
         slot = min(candidates, key=score) if candidates else None
         if slot is None:
@@ -627,7 +634,13 @@ def _diagnostic_schedule(data: dict, payload: dict) -> list[dict]:
     return sorted(result, key=lambda exam: (exam["day"], exam["start"], exam["group"], exam["code"]))
 
 
-def generate_timetable(payload: dict, include_alternatives: bool = True) -> dict:
+def generate_timetable(
+    payload: dict,
+    include_alternatives: bool = True,
+    *,
+    on_stage: Callable[[str], None] | None = None,
+    fast_diagnostic: bool = False,
+) -> dict:
     started = perf_counter()
     data = prepare_data(payload)
     if not data["exams"]:
@@ -647,7 +660,9 @@ def generate_timetable(payload: dict, include_alternatives: bool = True) -> dict
         else:
             names = list(PROFILES) if include_alternatives else ["Balanced Optimization"]
             for profile_name in names:
-                result = _solve_once(data, payload, profile_name, relax_conflicts=False)
+                if on_stage:
+                    on_stage(f"Preparing · {profile_name}")
+                result = _solve_once(data, payload, profile_name, relax_conflicts=False, graph=graph, on_stage=on_stage)
                 profile_statuses.append(result["solver_status"])
                 if result["exams"]:
                     validation = validate_timetable(result["exams"], payload)
@@ -673,18 +688,29 @@ def generate_timetable(payload: dict, include_alternatives: bool = True) -> dict
         return {"exams": selected["exams"], "report": report, "alternatives": alternatives, "execution_seconds": perf_counter() - started}
 
     hard_status = "INFEASIBLE" if "INFEASIBLE" in profile_statuses else (profile_statuses[0] if profile_statuses else "NEEDS_DATA")
-    relaxed = _solve_once(data, payload, "Balanced Optimization", relax_conflicts=True) if data["slots"] else {
-        "solver_status": "NEEDS_DATA",
-        "exams": [{**exam, "day": "", "start": 0, "room": "", "teacher": "", "slotId": None, "hallId": None, "facultyId": None} for exam in data["exams"]],
-        "objective_value": None,
-        "execution_seconds": 0,
-        "conflict_count": 0,
-    }
+    if on_stage and data["slots"]:
+        on_stage(f"Need ≥{clique_lower_bound} slots, {len(data['slots'])} available · Preparing review draft" if proved_slot_infeasible else "Preparing review draft")
+    # Only a proven slot shortage permits a direct diagnostic draft. A timeout
+    # still follows the ordinary relaxation path. Simulations keep the full solve.
+    if fast_diagnostic and proved_slot_infeasible:
+        relaxed = {"solver_status": "NOT_RUN", "exams": [], "execution_seconds": 0}
+    elif data["slots"]:
+        relaxed = _solve_once(data, payload, "Balanced Optimization", relax_conflicts=True, graph=graph, on_stage=on_stage)
+    else:
+        relaxed = {
+            "solver_status": "NEEDS_DATA",
+            "exams": [{**exam, "day": "", "start": 0, "room": "", "teacher": "", "slotId": None, "hallId": None, "facultyId": None} for exam in data["exams"]],
+            "execution_seconds": 0,
+        }
     suggested = relaxed["exams"]
     fallback_used = False
     if not suggested and data["slots"]:
-        suggested = _diagnostic_schedule(data, payload)
+        if on_stage:
+            on_stage("Building a diagnostic schedule")
+        suggested = _diagnostic_schedule(data, payload, graph)
         fallback_used = bool(suggested)
+    if on_stage:
+        on_stage("Checking draft assignments")
     validation = validate_timetable(suggested, payload)
     metrics = _metrics(suggested, payload, validation)
     diagnostics = generate_conflict_diagnostics(payload, suggested)
@@ -694,7 +720,11 @@ def generate_timetable(payload: dict, include_alternatives: bool = True) -> dict
     report["cp_sat_relaxation_status"] = relaxed["solver_status"]
     report["diagnostic_schedule_is_solver_solution"] = not fallback_used
     report["conflict_clique_lower_bound"] = clique_lower_bound
-    report["hard_constraint_reason"] = "The conflict graph contains a clique larger than the available slot count." if proved_slot_infeasible else None
+    report["hard_constraint_reason"] = (
+        f"At least {clique_lower_bound} slots are needed for mutually conflicting exams. "
+        f"Only {len(data['slots'])} are available."
+        if proved_slot_infeasible else None
+    )
     report["student_overlap_relaxations"] = diagnostics["actual_student_overlap_pairs"]
     report["approval_allowed"] = validation["approval_allowed"] and hard_status in {"OPTIMAL", "FEASIBLE"}
     report["alternatives"] = []

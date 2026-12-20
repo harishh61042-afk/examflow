@@ -6,11 +6,14 @@ type Result = Record<string, unknown> | null
 export default function ExamTimetable({
   exams,
   report,
-  generationId,
+  generationId,fullTime,notify,approved,
 }: {
   exams: Exam[]
   report?: EngineReport
   generationId?: string
+  fullTime:boolean
+  notify:(message:string)=>void
+  approved:(timestamp:string)=>void
 }) {
   const [active, setActive] = useState('')
   const [detail, setDetail] = useState<Result>(null)
@@ -25,6 +28,11 @@ export default function ExamTimetable({
       const response = await fetch(path, init)
       const result = await response.json()
       if (!response.ok) throw Error(typeof result.detail === 'string' ? result.detail : JSON.stringify(result.detail ?? result))
+      if(label==='approve'&&result.status==='APPROVED'){
+        approved(result.approved_at)
+        notify('Timetable approved on the server.')
+        setToken('')
+      }
       setDetail(result)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Request failed.')
@@ -71,7 +79,9 @@ export default function ExamTimetable({
         <div className="engine-metrics" aria-label="Timetable results">
           <div><strong>{report.total_examinations ?? new Set(exams.map((exam) => exam.group)).size}</strong><span>Examinations</span></div>
           <div><strong>{report.total_registered_students ?? new Set(exams.flatMap((exam) => exam.students ?? [])).size}</strong><span>Students</span></div>
-          <div><strong>{report.execution_seconds ?? 0}s</strong><span>Solver time</span></div>
+          {report.cp_sat_relaxation_status==='NOT_RUN'
+            ? <div><strong>Diagnostic</strong><span>Insufficient exam slots</span></div>
+            : <div><strong>{report.execution_seconds==null?'—':report.execution_seconds+'s'}</strong><span>Solver time</span></div>}
           <div><strong>{validation?.hard_constraint_violations ?? 0}</strong><span>Hard violations</span></div>
         </div>
         {report.status !== 'FEASIBLE' && <p className="engine-warning" role="alert">
@@ -104,7 +114,7 @@ export default function ExamTimetable({
           <thead><tr><th>Date</th><th>Time</th><th>Exam</th><th>Hall</th><th>Invigilator</th><th>Student Roll Numbers</th></tr></thead>
           <tbody>{ordered(exams).map((exam) => <tr key={exam.code}>
             <td>{exam.day ? format(exam.day, { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}</td>
-            <td>{exam.day ? `${clock(exam.start, true)}${exam.duration ? `–${clock(exam.start + exam.duration, true)}` : ''}` : '—'}</td>
+            <td>{exam.day ? `${clock(exam.start, fullTime)}${exam.duration ? `–${clock(exam.start + exam.duration, fullTime)}` : ''}` : '—'}</td>
             <td>{exam.name}</td><td>{exam.room || '—'}</td><td>{exam.teacher || '—'}</td><td>{(exam.students ?? []).join(', ')}</td>
           </tr>)}</tbody>
         </table>

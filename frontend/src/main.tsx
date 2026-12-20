@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { HashRouter, NavLink, Routes, Route, useLocation, Link } from 'react-router-dom'
+import { HashRouter, NavLink, Routes, Route, useLocation, useNavigate, useNavigationType, Link } from 'react-router-dom'
 import { Footer, Info, SiteSearch, StorageChoice, pages, infoLinks } from './Info'
 import {
   loadWorkspace,
@@ -25,7 +25,7 @@ import {
   Upload,
   CalendarDays,
   ChevronDown,
-  X,
+  LayoutDashboard, Building2, GitCompareArrows, FileChartColumn,
   Menu,
   Check,
   CheckCircle2,
@@ -35,8 +35,11 @@ import {
 } from 'lucide-react'
 import { Timetable } from './Dashboard'
 import ClassTimetableView from './ClassTimetable'
-import ExamTimetable from './ExamTimetable'
-import { ExamEditor, ImportForm, Reports, Resources, Simulation, downloadTimetable } from './Pages'
+import {Modal,Status,Changes,impact} from './UI'
+import {Empty} from './ClassTimetable'
+const ExamTimetable=lazy(()=>import('./ExamTimetable'))
+const ImportForm=lazy(()=>import('./ImportForm'))
+import { ExamEditor, Reports, Resources, Simulation, downloadTimetable } from './Pages'
 import {
   clock,
   conflictLabels,
@@ -55,12 +58,12 @@ import './styles.css'
 import './site.css'
 
 const nav = [
-  ['Class timetable', '/'],
-  ['Exam timetable', '/timetable'],
-  ['Resources', '/resources'],
-  ['What-if', '/what-if'],
-  ['Reports', '/reports'],
-]
+  ['Overview', '/', LayoutDashboard],
+  ['Exam timetable', '/timetable',CalendarDays],
+  ['Resources', '/resources',Building2],
+  ['What-if', '/what-if',GitCompareArrows],
+  ['Reports', '/reports',FileChartColumn],
+] as const
 type ModalName =
   | 'cycles'
   | 'settings'
@@ -76,42 +79,6 @@ type ModalName =
   | 'import'
   | 'menu'
   | 'deleteCycle'
-function Modal({
-  close,
-  children,
-  title,
-}: {
-  close: () => void
-  children: ReactNode
-  title: string
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const el = ref.current!
-    el.showModal()
-    return () => el.close()
-  }, [])
-  return (
-    <dialog
-      ref={ref}
-      aria-labelledby="dialog-title"
-      onCancel={close}
-      onClick={(e) => {
-        if (e.target === ref.current) close()
-      }}
-    >
-      <div className="modal-body">
-        <div className="between mb-5">
-          <h2 id="dialog-title">{title}</h2>
-          <button aria-label="Close" className="round outline" onClick={close}>
-            <X size={18} />
-          </button>
-        </div>
-        {children}
-      </div>
-    </dialog>
-  )
-}
 function App() {
   const [start] = useState(loadWorkspace)
   const [cycles, setCycles] = useState(start.cycles)
@@ -126,15 +93,30 @@ function App() {
     exams = cycle.exams
   const [fullTime, setFullTime] = useState(start.fullTime)
   const today = new Date().toISOString().slice(0, 10)
-  const [day, setDay] = useState(exams[0]?.day ?? today)
+  const [day, setDay] = useState(exams[0]?.day || today)
   const [modal, setModal] = useState<ModalName | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null)
   const [selected, setSelected] = useState<Exam | null>(exams[0] ?? null)
   const [proposal, setProposal] = useState<Exam[]>([])
   const [message, setMessage] = useState('')
   const [unread, setUnread] = useState(start.unread)
-  const path = useLocation().pathname
-  const issues = conflicts(exams)
+  const {pathname:path,key}=useLocation()
+  const navigate=useNavigate()
+  const action=useNavigationType()
+  const scroll=useRef(new Map<string,number>())
+  const [dirty,setDirty]=useState(false)
+  const [problem,setProblem]=useState('')
+  const populated=!!(exams.length||cycle.classTimetable?.assignments.length)
+  const report=cycle.engineReport
+  const status=cycle.published?'Published':report?.approved_at?'Approved':!populated?'No timetable':report&&!report.approval_allowed?'Needs review':'Draft'
+  useLayoutEffect(()=>{
+    history.scrollRestoration='manual'
+    const restore=action==='POP'?scroll.current.get(key):0
+    if(action!=='REPLACE')window.scrollTo(0,restore??0)
+    return ()=>{scroll.current.set(key,window.scrollY)}
+  },[key,action])
+  useEffect(()=>{setDirty(false)},[modal])
+  const issues = useMemo(()=>conflicts(exams),[exams])
   const [title, description] = Object.hasOwn(pages, path)
     ? pages[path]
     : ['Page not found', 'Return to the ExamFlow overview or search for a page.']
@@ -144,7 +126,7 @@ function App() {
     setSelected(e)
     setModal('edit')
   }
-  const props = { exams, day, setDay, fullTime, open }
+  const props = { exams, day, setDay, fullTime, open, issues }
   const settings = () => setModal('storage')
   const erase = () => setModal('erase')
   function apply(next: Preferences, confirmed = false) {
@@ -203,7 +185,7 @@ function App() {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', dark ? '#1c1e20' : '#efefeb')
+      ?.setAttribute('content', dark ? '#0f172a' : '#f8fafc')
   }, [dark])
   useEffect(() => {
     function keys(e: KeyboardEvent) {
@@ -215,16 +197,32 @@ function App() {
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
   }, [modal])
+  useEffect(() => {
+    function tap(event: MouseEvent) {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const button = target.closest('button')
+      if (!button || (button as HTMLButtonElement).disabled) return
+      try {
+        navigator.vibrate?.(8)
+      } catch {
+        // Haptics are optional and unavailable in some browsers.
+      }
+    }
+    document.addEventListener('click', tap, true)
+    return () => document.removeEventListener('click', tap, true)
+  }, [])
   const lastPath = useRef(path)
   useEffect(() => {
-    const pageTitle = title + ' | ExamFlow AI'
+    const pageTitle = title + (path==='/'?' overview':path==='/timetable'?' · Exam sessions':'') + ' | ExamFlow AI'
     document.title = pageTitle
     document.querySelector('meta[name="description"]')?.setAttribute('content', description)
     document.querySelector('meta[property="og:title"]')?.setAttribute('content', pageTitle)
     document.querySelector('meta[property="og:description"]')?.setAttribute('content', description)
     document.querySelector('meta[name="twitter:title"]')?.setAttribute('content', pageTitle)
     document.querySelector('meta[name="twitter:description"]')?.setAttribute('content', description)
-    window.scrollTo(0, 0)
+    document.querySelector('meta[name="robots"]')?.setAttribute('content',infoLinks.includes(path)?'index,follow':'noindex,nosnippet')
+    setProblem('')
     setModal(null)
     if (lastPath.current !== path) main.current?.focus({ preventScroll: true })
     lastPath.current = path
@@ -269,8 +267,9 @@ function App() {
           : c,
       ),
     )
-    setDay(timetable.kind === 'exams' ? timetable.exams[0]?.day ?? today : today)
-    setMessage('Timetable created')
+    setDay(timetable.kind === 'exams' ? timetable.exams[0]?.day || today : today)
+    setMessage(timetable.kind==='classes'?'Class timetable created.':timetable.report?.approval_allowed?'Timetable generated and validated.':'Draft imported. Review the findings before approval.')
+    if(path!=='/')navigate('/')
     setUnread(true)
     close()
   }
@@ -285,18 +284,19 @@ function App() {
         : idx > target ? idx - 1 : idx
     setCycles(nextCycles)
     setIdx(nextIdx)
-    setDay(nextCycles[nextIdx].exams[0]?.day ?? today)
+    setDay(nextCycles[nextIdx].exams[0]?.day || today)
     setDeleteTarget(null)
     setModal(null)
     setMessage('Timetable deleted')
   }
   function preview(restriction?: Restriction) {
+    setProblem('')
     try {
       setProposal(generate(exams, restriction))
       setModal('generate')
     } catch (error) {
       close()
-      setMessage(String(error))
+      setProblem(error instanceof Error?error.message+'. Review available dates and try again.':'Unable to preview these changes. Check the assigned dates.')
     }
   }
   const moves = proposal.filter(
@@ -318,9 +318,9 @@ function App() {
     import: 'Import data',
     deleteCycle: 'Delete timetable?',
   }
-  const menu = nav.map(([label, to]) => (
+  const menu = nav.map(([label, to, Icon]) => (
     <NavLink key={to} to={to} end={to === '/'} onClick={close}>
-      {label}
+      <Icon size={17}/>{label}
     </NavLink>
   ))
   const cycleLabel = (c: Cycle) =>
@@ -338,6 +338,111 @@ function App() {
       >
         Skip to content
       </a>
+      <header className="between">
+        <div className="brand-group">
+          <button
+            className="mobile round"
+            aria-label="Open navigation"
+            onClick={() => setModal('menu')}
+          >
+            <Menu size={19} />
+          </button>
+          <Link className="brand" to="/" aria-label="ExamFlow home">
+            <img src="/mark.svg" alt="" />
+            ExamFlow <b>AI</b>
+          </Link>
+        </div>
+        <nav aria-label="Main navigation">{menu}</nav>
+        <div className="header-right">
+          <button
+            className="search-trigger"
+            aria-label="Site search"
+            aria-keyshortcuts="Control+K Meta+K"
+            title="Search (Ctrl + K)"
+            onClick={() => setModal('search')}
+          >
+            <Search size={19} />
+            <span>Search</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <button
+            className="round"
+            aria-label="Dark mode"
+            title="Dark mode"
+            aria-pressed={dark}
+            onClick={() => setDark(!dark)}
+          >
+            {dark ? <Sun size={19} /> : <Moon size={19} />}
+          </button>
+          <button className="round" aria-label="Settings" title="Settings" onClick={() => setModal('settings')}>
+            <Settings size={19} />
+          </button>
+          <button
+            className="round relative"
+            aria-label="Notifications" title="Notifications"
+            onClick={() => {
+              setModal('notifications')
+              setUnread(false)
+            }}
+          >
+            <Bell size={19} />
+            {unread && (!!cycle.notices.length||!!issues.length) && <i />}
+          </button>
+        </div>
+      </header>
+      {failure && (
+        <div className="error-banner" role="alert">
+          {failure}
+        </div>
+      )}
+      <main key={idx} id="content" ref={main} tabIndex={-1}>
+        {isWorkspace ? (
+          <>
+            <div className="heading between">
+              <div>
+                <h1>{title}</h1>
+                <div className="cycle">
+                  <button onClick={() => setModal('cycles')}>
+                    <CalendarDays size={16} />
+                    {cycleLabel(cycle)}
+                    <ChevronDown size={15} />
+                  </button>
+                  <Status tone={cycle.published||report?.approved_at?'good':status==='Needs review'?'warn':'plain'}>{status}</Status>
+                </div>
+              </div>
+              {populated&&<div className="actions">
+                <button className="btn neutral" onClick={()=>{downloadTimetable(cycle);setMessage('Timetable CSV download started.')}}>
+                  <Download size={17}/> Download timetable
+                </button>
+                <button className="btn neutral" onClick={()=>setModal('import')}><Upload size={17}/>Import data</button>
+                {issues.length?<button className="btn primary" onClick={()=>setModal('conflicts')}><TriangleAlert size={17}/>Review conflicts ({issues.length})</button>
+                :report?path!=='/'&&<Link className="btn primary" to="/">Review results</Link>
+                :!cycle.published?<button className="btn primary" onClick={()=>setModal('publish')}><Send size={17}/>Publish timetable</button>
+                :!!exams.length&&<button className="btn primary" onClick={()=>preview()}><CalendarCheck size={17}/>Generate timetable</button>}
+              </div>}
+            </div>
+            {problem&&<p role="alert">{problem}</p>}
+            {!exams.length&&(!populated||path!=='/')?
+              <Empty path={path} hasClass={populated} onImport={()=>setModal('import')}/>:
+            <Suspense fallback={<div className="card skeleton" role="status">Loading timetable…</div>}>
+            <Routes>
+              <Route
+                path="/"
+                element={exams.length ? <ExamTimetable key={cycle.generationId||'local'} exams={exams} report={report} generationId={cycle.generationId} fullTime={fullTime} notify={setMessage} approved={approved_at=>{
+                  setCycles(current=>current.map((c,i)=>i===idx&&c.engineReport&&c.generationId===cycle.generationId?{...c,engineReport:{...c.engineReport,approved_at},notices:['Timetable approved on the server',...c.notices].slice(0,12)}:c))
+                  setUnread(true)
+                }}/> : <ClassTimetableView timetable={cycle.classTimetable} />}
+              />
+              <Route path="/timetable" element={<Timetable {...props} />} />
+              <Route path="/resources/:tab?" element={<Resources {...props} />} />
+              <Route path="/what-if" element={<Simulation {...props} run={preview} />} />
+              <Route path="/reports" element={<Reports cycle={cycle} fullTime={fullTime} notify={setMessage}/>} />
+            </Routes></Suspense>}
+          </>
+        ) : (
+          <Info path={path} settings={settings} erase={erase} preferences={prefs} />
+        )}
+      </main>
       {!prefs && (
         <section className="card consent" aria-label="Cookies and storage">
           <div>
@@ -363,127 +468,9 @@ function App() {
           </div>
         </section>
       )}
-      <header className="between">
-        <div className="flex gap-3 items-center">
-          <button
-            className="mobile round"
-            aria-label="Open navigation"
-            onClick={() => setModal('menu')}
-          >
-            <Menu size={19} />
-          </button>
-          <Link className="brand" to="/" aria-label="ExamFlow home">
-            <img src="/mark.svg" alt="" />
-            ExamFlow
-          </Link>
-        </div>
-        <nav aria-label="Main navigation">{menu}</nav>
-        <div className="header-right">
-          <button
-            className="round"
-            aria-label="Site search"
-            title="Search (Ctrl + K)"
-            onClick={() => setModal('search')}
-          >
-            <Search size={19} />
-          </button>
-          <button
-            className="round"
-            aria-label="Dark mode"
-            title="Dark mode"
-            aria-pressed={dark}
-            onClick={() => setDark(!dark)}
-          >
-            {dark ? <Sun size={19} /> : <Moon size={19} />}
-          </button>
-          <button className="round" aria-label="Settings" onClick={() => setModal('settings')}>
-            <Settings size={19} />
-          </button>
-          <button
-            className="round relative"
-            aria-label="Notifications"
-            onClick={() => {
-              setModal('notifications')
-              setUnread(false)
-            }}
-          >
-            <Bell size={19} />
-            {unread && <i />}
-          </button>
-        </div>
-      </header>
-      {failure && (
-        <div className="error-banner" role="alert">
-          {failure}
-        </div>
-      )}
-      <main key={idx} id="content" ref={main} tabIndex={-1}>
-        {isWorkspace ? (
-          <>
-            <div className="heading between">
-              <div>
-                <h1>{title}</h1>
-                <div className="cycle">
-                  <button onClick={() => setModal('cycles')}>
-                    <CalendarDays size={16} />
-                    {cycleLabel(cycle)}
-                    <ChevronDown size={15} />
-                  </button>
-                  <span className={cycle.published ? 'published' : ''}>
-                    <i />
-                    {cycle.published ? 'Published' : 'Draft'}
-                  </span>
-                </div>
-              </div>
-              <div className="actions">
-                <button
-                  className="btn neutral"
-                  disabled={!exams.length && !cycle.classTimetable?.assignments.length}
-                  onClick={() => downloadTimetable(cycle)}
-                >
-                  <Download size={17} />
-                  Download timetable
-                </button>
-                <button className="btn" onClick={() => setModal('import')}>
-                  <Upload size={17} />
-                  Import data
-                </button>
-                {(title === 'Timetable' || !issues.length) && !cycle.published ? (
-                  <button
-                    className="btn yellow"
-                    disabled={!!cycle.engineReport}
-                    title={cycle.engineReport ? 'Use the validated server approval control in the timetable results.' : undefined}
-                    onClick={() => setModal(issues.length ? 'conflicts' : 'publish')}
-                  >
-                    <Send size={17} />
-                    Publish timetable
-                  </button>
-                ) : (
-                  <button className="btn yellow" onClick={() => preview()}>
-                    <CalendarCheck size={18} />
-                    Generate timetable
-                  </button>
-                )}
-              </div>
-            </div>
-            <Routes>
-              <Route
-                path="/"
-                element={exams.length ? <ExamTimetable exams={exams} report={cycle.engineReport} generationId={cycle.generationId} /> : <ClassTimetableView timetable={cycle.classTimetable} />}
-              />
-              <Route path="/timetable" element={<Timetable {...props} />} />
-              <Route path="/resources/:tab?" element={<Resources {...props} />} />
-              <Route path="/what-if" element={<Simulation {...props} run={preview} />} />
-              <Route path="/reports" element={<Reports cycle={cycle} />} />
-            </Routes>
-          </>
-        ) : (
-          <Info path={path} settings={settings} erase={erase} preferences={prefs} />
-        )}
-      </main>
       <Footer settings={settings} erase={erase} />
       {modal && (
-        <Modal key={modal} title={names[modal]} close={close}>
+        <Modal key={modal} title={names[modal]} close={close} dirty={dirty&&(modal==='edit'||modal==='import')}>
           {modal === 'menu' && (
             <div className="mobile-links">
               {menu}
@@ -504,14 +491,14 @@ function App() {
           {modal === 'forget' && pending && (
             <>
               <p>
-                Temporary mode removes the saved copy of both cycles and preferences on this device.
+                Temporary mode removes the saved copy of all cycles and preferences on this device.
                 Your current work remains available until you reload.
               </p>
               <div className="inline-actions mt-5">
                 <button className="btn neutral" onClick={close}>
                   Cancel
                 </button>
-                <button className="btn yellow" onClick={() => apply(pending, true)}>
+                <button className="btn danger" onClick={() => apply(pending, true)}>
                   Remove saved copy
                 </button>
               </div>
@@ -520,15 +507,15 @@ function App() {
           {modal === 'erase' && (
             <>
               <p>
-                Delete both local cycles, imports, preferences, campaign tags and notifications from
-                this browser? This reloads the demo. Files you downloaded stay on your device.
+                Delete all local cycles, imports, preferences, campaign tags and notifications from
+                this browser? Server records stay unchanged. Files you downloaded stay on your device.
               </p>
               <div className="inline-actions mt-5">
                 <button className="btn neutral" onClick={close}>
                   Cancel
                 </button>
                 <button
-                  className="btn yellow"
+                  className="btn danger"
                   onClick={() => {
                     try {
                       clearData()
@@ -541,7 +528,7 @@ function App() {
                     }
                   }}
                 >
-                  Confirm deletion
+                  Delete local data
                 </button>
               </div>
             </>
@@ -552,7 +539,7 @@ function App() {
                 <button
                   className="flex items-center gap-2"
                   onClick={() => {
-                    setDay(c.exams[0]?.day ?? today)
+                    setDay(c.exams[0]?.day || today)
                     setIdx(i)
                     close()
                   }}
@@ -584,7 +571,7 @@ function App() {
                 <button className="btn neutral" onClick={() => { setDeleteTarget(null); close() }}>
                   Cancel
                 </button>
-                <button className="btn yellow" onClick={() => deleteCycle(deleteTarget)}>
+                <button className="btn danger" onClick={() => deleteCycle(deleteTarget)}>
                   <Trash2 size={16} /> Delete timetable
                 </button>
               </div>
@@ -623,6 +610,7 @@ function App() {
                   Scheduling conflicts to review
                 </button>
               )}
+              {!cycle.notices.length&&!issues.length&&<p>No notifications for this cycle.</p>}
               {cycle.notices.map((n, i) => (
                 <div className="choice" key={i}>
                   {n}
@@ -632,7 +620,7 @@ function App() {
           )}
           {modal === 'edit' && selected && (
             <ExamEditor
-              exam={selected}
+              exam={selected} dirty={setDirty} server={!!report}
               exams={exams}
               fullTime={fullTime}
               save={(e) => {
@@ -645,9 +633,7 @@ function App() {
             />
           )}
           {modal === 'import' && (
-            <ImportForm
-              save={saveImportedTimetable}
-            />
+            <Suspense fallback={<p role="status">Loading import tools…</p>}><ImportForm fullTime={fullTime} replacing={populated} dirty={setDirty} save={saveImportedTimetable}/></Suspense>
           )}
           {modal === 'conflicts' && (
             <>
@@ -658,11 +644,11 @@ function App() {
                 </div>
               ) : (
                 <>
-                  <p>Choose an exam to edit it, or preview a new timetable that avoids overlaps.</p>
+                  <p>Choose an exam to edit it or generate a local preview. Local changes do not update the server schedule.</p>
                   {issues.map(({ a, b, kind }) => (
                     <div className="choice" key={a.code + b.code + kind}>
                       <strong>
-                        {conflictLabels[kind]} · {format(a.day)}
+                        {conflictLabels[kind]} · {a.day?format(a.day):'Unscheduled'}
                       </strong>
                       {[a, b].map((e) => (
                         <button
@@ -670,12 +656,12 @@ function App() {
                           onClick={() => open(e)}
                           className="between issue-paper"
                         >
-                          {e.name} <span>{clock(e.start, fullTime)} ↗</span>
+                          {e.name} <span>{e.day?clock(e.start, fullTime):'Set time'} ↗</span>
                         </button>
                       ))}
                     </div>
                   ))}
-                  <button className="btn yellow mt-5" onClick={() => preview()}>
+                  <button className="btn primary mt-5" onClick={() => preview()}>
                     <CalendarCheck size={17} />
                     Generate timetable
                   </button>
@@ -685,30 +671,19 @@ function App() {
           )}
           {modal === 'generate' && (
             <>
-              <p>Review the proposed changes before applying the draft.</p>
-              {moves.map((e) => {
-                const o = exams.find((t) => t.code === e.code)!
-                return (
-                  <div className="choice" key={e.code}>
-                    <strong>{e.name}</strong>
-                    <p>
-                      {format(o.day)} {clock(o.start, fullTime)} → {format(e.day)}{' '}
-                      {clock(e.start, fullTime)}
-                    </p>
-                  </div>
-                )
-              })}
-              <p className="my-4">
-                {moves.length
-                  ? 'Applying this draft replaces the current local schedule.'
-                  : 'The existing sessions already meet the overlap checks.'}
-              </p>
+              <p role="status">The {cycle.published?'published':'current'} timetable is unchanged. Applying this preview replaces your local schedule with a draft.</p>
+              <p className="my-3">{impact(moves)}</p>
+              <Status tone="info">Local overlap checks only</Status>
+              {report&&<p className="warn">Applying this draft clears the local link to the server validation and alternatives.</p>}
+              <Changes before={exams} after={proposal} fullTime={fullTime}/>
+              <div className="inline-actions">
+              {!!moves.length&&<button className="btn neutral" onClick={close}>Cancel</button>}
               <button
-                className="btn yellow"
+                className="btn primary"
                 onClick={() => (moves.length ? save(proposal, 'New timetable generated') : close())}
               >
                 {moves.length ? 'Apply draft' : 'Done'}
-              </button>
+              </button></div>
             </>
           )}
           {modal === 'publish' && (
@@ -717,12 +692,12 @@ function App() {
                 Mark this timetable as published for {cycleLabel(cycle)}? This updates only your
                 browser.
               </p>
-              <button
-                className="btn yellow mt-6"
+              <div className="inline-actions mt-5"><button className="btn neutral" onClick={close}>Cancel</button><button
+                className="btn primary"
                 onClick={() => save(exams, 'Timetable published locally', true)}
               >
                 Confirm publication
-              </button>
+              </button></div>
             </>
           )}
         </Modal>

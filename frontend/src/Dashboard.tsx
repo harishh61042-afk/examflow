@@ -1,9 +1,10 @@
-import {useState} from 'react'
+import {useDeferredValue} from 'react'
 import {ChevronLeft,ChevronRight,ArrowUpRight,TriangleAlert,ArrowRight,CheckCheck,Clock3} from 'lucide-react'
 import {clock,conflictLabels,dateOf,format,ordered,initials,resources,shift,type Conflict,type Exam} from './model'
-import {Link} from 'react-router-dom'
+import {Link,useLocation,useNavigate} from 'react-router-dom'
 
 export type ScheduleProps = {
+  issues?:Conflict[]
   exams: Exam[]
   day: string
   setDay: (d: string) => void
@@ -14,13 +15,14 @@ export function ExamList({
   exams,
   open,
   fullTime,
-  dates = false,
+  dates = false,issues=[],
 }: {
   exams: Exam[]
   open: (e: Exam) => void
   fullTime: boolean
-  dates?: boolean
+  dates?: boolean;issues?:Conflict[]
 }) {
+  const flagged=new Set(issues.flatMap(i=>[i.a.code,i.b.code]))
   return (
     <div className={'exam-list ' + (dates ? 'dated' : '')}>
       <div className="exam-row headings">
@@ -31,24 +33,25 @@ export function ExamList({
         <span>Invigilator</span>
       </div>
       {ordered(exams).map((e) => (
-        <button className="exam-row" key={e.code} onClick={() => open(e)}>
-          {dates && <span className="exam-date">{format(e.day)}</span>}
+        <button className={flagged.has(e.code)?"exam-row flagged":"exam-row"} key={e.code} onClick={() => open(e)}>
+          {dates && <span className="exam-date">{e.day?format(e.day,{day:'numeric',month:'short',year:'numeric'}):'Unscheduled'}</span>}
           <span className="exam-time">
-            <strong>{clock(e.start, fullTime)}</strong>
-            <small>{clock(e.start + (e.duration ?? 120), fullTime)}</small>
+            <strong>{e.day?clock(e.start, fullTime):'Set time'}</strong>
+            {e.day&&<small>{clock(e.start + (e.duration ?? 120), fullTime)}</small>}
           </span>
           <span className="subject">
             <strong>{e.name}</strong>
             <small>
-              {e.code} <em>·</em> Sem {e.semester}
+              {e.code} {e.semester>0&&' · Sem '+e.semester} <em className={e.type.toLowerCase()==='backlog'?'warn':''}>{e.type}</em>
+                {flagged.has(e.code)&&<b className="bad"> Conflict detected</b>}
             </small>
           </span>
-          <span className="room">{e.room}</span>
+          <span className="room">{e.room||"Hall unassigned"}</span>
           <span className="person">
             <span className="initials" aria-hidden="true">
               {initials(e.teacher)}
             </span>
-            {e.teacher}
+            {e.teacher||"Invigilator unassigned"}
           </span>
           <ChevronRight className="go" size={16} />
         </button>
@@ -64,7 +67,7 @@ export function Schedule({
   setDay,
   open,
   fullTime,
-  overview = false,
+  overview = false,issues,
 }: { overview?: boolean } & ScheduleProps) {
   const monday = shift(day, -((dateOf(day).getDay() + 6) % 7))
   return (
@@ -110,7 +113,7 @@ export function Schedule({
           )
         })}
       </div>
-      <ExamList exams={exams.filter((e) => e.day === day)} open={open} fullTime={fullTime} />
+      <ExamList issues={issues} exams={exams.filter((e) => e.day === day)} open={open} fullTime={fullTime} />
       {overview && (
         <Link to="/timetable" className="link-bottom">
           View full timetable <ArrowUpRight size={16} />
@@ -134,77 +137,93 @@ export function Dashboard(props:ScheduleProps & {issues:Conflict[];review:()=>vo
 }
 
 export function Timetable(props: ScheduleProps) {
-  const [view, setView] = useState('List'),
-    [search, setSearch] = useState(''),
-    [room, setRoom] = useState(''),
-    [type, setType] = useState(''),
-    [semester, setSemester] = useState('')
+  const {state}=useLocation()
+  const navigate=useNavigate()
+  const params=new URLSearchParams(state?.filters)
+  function setParams(filters:URLSearchParams|Record<string,string>){
+    navigate('/timetable',{replace:true,state:{filters:new URLSearchParams(filters).toString()},preventScrollReset:true})
+  }
+  function update(field:string,value:string){
+    const next=new URLSearchParams(params)
+    if(value)next.set(field,value);else next.delete(field)
+    setParams(next)
+  }
+  const view=params.get('view')==='Calendar'?'Calendar':'List'
+  const search=params.get('q')??'',room=params.get('room')??'',type=params.get('type')??'',semester=params.get('semester')??''
+  const query=useDeferredValue(search.trim().toLowerCase())
   const exams = props.exams.filter(
     (e) =>
       (room === '' || String(e.room) === room) &&
       (!type || type === e.type) &&
       (!semester || String(e.semester) === semester) &&
-      [e.name, e.code, e.teacher, e.day]
+      [e.name, e.code, e.teacher, e.day,e.room]
         .join(' ')
         .toLowerCase()
-        .includes(search.toLowerCase()),
+        .includes(query),
   )
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar card filters">
         <div className="switch">
           {['List', 'Calendar'].map((v) => (
-            <button key={v} aria-pressed={v === view} onClick={() => setView(v)}>
+            <button key={v} aria-pressed={v === view} onClick={() => update('view',v)}>
               {v}
             </button>
           ))}
         </div>
         <label className="filter-search">
-          Find a subject, code or invigilator
+          Search timetable
           <input
             type="search"
-            aria-label="Search timetable"
+            aria-label="Search timetable" placeholder="Subject, code or invigilator"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => update('q',e.target.value)}
           />
         </label>
-        <select aria-label="Filter hall" value={room} onChange={(e) => setRoom(e.target.value)}>
+        <label>Hall<select aria-label="Filter hall" value={room} onChange={(e) => update('room',e.target.value)}>
           <option value="">All halls</option>
-          {resources(props.exams,"room").map((h) => (
+          {resources(props.exams,"room").filter(Boolean).map((h) => (
             <option key={h} value={h}>
               {h}
             </option>
           ))}
-        </select>
-        <select aria-label="Filter type" value={type} onChange={(e) => setType(e.target.value)}>
+        </select></label>
+        <label>Exam type<select aria-label="Filter type" value={type} onChange={(e) => update('type',e.target.value)}>
           <option value="">All types</option>
           {Array.from(new Set(props.exams.map((e) => e.type))).map((t) => (
             <option key={t}>{t}</option>
           ))}
-        </select>
-        <select
+        </select></label>
+        <label>Semester<select
           aria-label="Filter semester"
           value={semester}
-          onChange={(e) => setSemester(e.target.value)}
+          onChange={(e) => update('semester',e.target.value)}
         >
           <option value="">All semesters</option>
           {Array.from(new Set(props.exams.map((e) => e.semester)))
-            .sort()
+            .filter(Boolean).sort((a,b)=>a-b)
             .map((t) => (
               <option key={t} value={t}>
                 Sem {t}
               </option>
             ))}
-        </select>
+        </select></label>
       </div>
-      {view === 'Calendar' ? (
+      <div className="between result-count">
+        <p role="status">{exams.length} of {props.exams.length} sessions · IST</p>
+        {(search||room||type||semester)&&<button className="btn ghost" onClick={()=>setParams(view==='Calendar'?{view}:{})}>Clear filters</button>}
+      </div>
+      {!exams.length?<p className="card empty">No examinations match your filters. Change your search or clear the filters.</p>:view === 'Calendar' ? (
+        <>
+        {exams.some(e=>!e.day)&&<p className="warn">Unscheduled exams appear in the list view.</p>}
         <Schedule {...props} exams={exams} />
+      </>
       ) : (
         <section className="card">
           <h2 className="flex items-center gap-2 mb-4">
             <Clock3 size={19} /> Sessions
           </h2>
-          <ExamList dates exams={exams} open={props.open} fullTime={props.fullTime} />
+          <ExamList issues={props.issues} dates exams={exams} open={props.open} fullTime={props.fullTime} />
         </section>
       )}
     </>

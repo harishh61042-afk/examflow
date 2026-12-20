@@ -33,6 +33,11 @@ export type ClassTimetable = { students: StudentClass[]; assignments: ClassTeach
 export type EngineReport = {
   status?: string
   solver_status?: string
+  cp_sat_relaxation_status?: string
+  completed_at?: string
+  approved_at?: string
+  duplicate_registration_rows?: number
+  skipped_registration_rows?: number
   hard_constraint_reason?: string | null
   total_examinations?: number
   total_registered_students?: number

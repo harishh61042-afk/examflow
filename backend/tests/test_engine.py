@@ -81,3 +81,39 @@ def test_validator_rejects_a_student_overlap_independently():
     result = validate_timetable(exams, payload)
     assert result["status"] == "FAIL"
     assert any(item["code"] == "student_overlap" for item in result["violations"])
+
+
+def test_direct_diagnostic_requires_proof_and_matches_validated_fallback(monkeypatch):
+    from app.engine import scheduling
+
+    payload = sample_payload()
+    payload["slotRows"] = payload["slotRows"][:1]
+    calls = []
+
+    def no_solution(*args, **kwargs):
+        calls.append(kwargs["relax_conflicts"])
+        return {"solver_status": "UNKNOWN", "exams": [], "execution_seconds": 0}
+
+    monkeypatch.setattr(scheduling, "_solve_once", no_solution)
+    original = generate_timetable(payload)
+    repeated = generate_timetable(payload, fast_diagnostic=True)
+    assert calls == [True]
+    assert repeated["exams"] == original["exams"]
+    assert repeated["report"]["approval_allowed"] is False
+    assert repeated["report"]["cp_sat_relaxation_status"] == "NOT_RUN"
+    assert repeated["report"]["validation"] == validate_timetable(repeated["exams"], payload)
+
+    assert repeated["report"]["solver_status"] == "INFEASIBLE"
+    assert repeated["report"]["diagnostic_schedule_is_solver_solution"] is False
+    assert repeated["report"]["validation"]["status"] == "FAIL"
+
+    # Changed input must produce a fresh draft even without generation history.
+    payload["registrationRows"][0]["subjectname"] = "Linear algebra"
+    changed = generate_timetable(payload, fast_diagnostic=True)
+    assert calls == [True]
+    assert any(exam["name"] == "Linear algebra" for exam in changed["exams"])
+
+    # Without a proof even a timeout on all profiles must run the usual relaxation.
+    result = generate_timetable(sample_payload(), fast_diagnostic=True)
+    assert calls[1:] == [False, False, False, True]
+    assert result["report"]["solver_status"] == "UNKNOWN"
