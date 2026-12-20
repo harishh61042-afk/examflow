@@ -245,6 +245,29 @@ function download(filename: string, data: object[]) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+export function downloadTimetable(cycle: Cycle) {
+  const name = (cycle.name || 'Current cycle').replace(/[\\/:*?"<>|]+/g, '-').trim()
+  if (cycle.exams.length) {
+    download(`${name} exam timetable`, rows(cycle.exams).map((row) => ({
+      ...row,
+      students: cycle.exams.find((exam) => exam.code === row.code)?.students?.join(', ') ?? '',
+    })))
+    return
+  }
+  const timetable = cycle.classTimetable
+  if (!timetable?.assignments.length) return
+  const rollsByClass = new Map<string, string[]>()
+  for (const student of timetable.students) {
+    const rolls = rollsByClass.get(student.classNumber) ?? []
+    rolls.push(student.rollNumber)
+    rollsByClass.set(student.classNumber, rolls)
+  }
+  download(`${name} class timetable`, timetable.assignments.map(({ classNumber, teacherName }) => ({
+    classNumber,
+    teacherName,
+    studentRollNumbers: (rollsByClass.get(classNumber) ?? []).join(', '),
+  })))
+}
 function normalizeClassHeader(value: unknown) {
   const key = String(value).replace(/^\uFEFF/, '').trim().toLowerCase().replace(/[\s_-]+/g, '')
   const aliases: Record<string, string> = {

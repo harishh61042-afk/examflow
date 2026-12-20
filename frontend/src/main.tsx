@@ -20,6 +20,8 @@ import {
   Moon,
   Sun,
   CalendarCheck,
+  Download,
+  Trash2,
   Upload,
   CalendarDays,
   ChevronDown,
@@ -34,7 +36,7 @@ import {
 import { Timetable } from './Dashboard'
 import ClassTimetableView from './ClassTimetable'
 import ExamTimetable from './ExamTimetable'
-import { ExamEditor, ImportForm, Reports, Resources, Simulation } from './Pages'
+import { ExamEditor, ImportForm, Reports, Resources, Simulation, downloadTimetable } from './Pages'
 import {
   clock,
   conflictLabels,
@@ -46,6 +48,7 @@ import {
   type ImportedTimetable,
   type Exam,
   type Restriction,
+  emptyCycle,
 } from './model'
 import '@fontsource-variable/dm-sans'
 import './styles.css'
@@ -72,6 +75,7 @@ type ModalName =
   | 'edit'
   | 'import'
   | 'menu'
+  | 'deleteCycle'
 function Modal({
   close,
   children,
@@ -124,6 +128,7 @@ function App() {
   const today = new Date().toISOString().slice(0, 10)
   const [day, setDay] = useState(exams[0]?.day ?? today)
   const [modal, setModal] = useState<ModalName | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<number | null>(null)
   const [selected, setSelected] = useState<Exam | null>(exams[0] ?? null)
   const [proposal, setProposal] = useState<Exam[]>([])
   const [message, setMessage] = useState('')
@@ -269,6 +274,22 @@ function App() {
     setUnread(true)
     close()
   }
+  function deleteCycle(target: number) {
+    const nextCycles = cycles.length === 1
+      ? [{ ...emptyCycle(), name: 'Current cycle' }]
+      : cycles.filter((_, i) => i !== target)
+    const nextIdx = cycles.length === 1
+      ? 0
+      : idx === target
+        ? Math.min(target, nextCycles.length - 1)
+        : idx > target ? idx - 1 : idx
+    setCycles(nextCycles)
+    setIdx(nextIdx)
+    setDay(nextCycles[nextIdx].exams[0]?.day ?? today)
+    setDeleteTarget(null)
+    setModal(null)
+    setMessage('Timetable deleted')
+  }
   function preview(restriction?: Restriction) {
     try {
       setProposal(generate(exams, restriction))
@@ -295,6 +316,7 @@ function App() {
     publish: 'Publish timetable',
     conflicts: 'Conflict center',
     import: 'Import data',
+    deleteCycle: 'Delete timetable?',
   }
   const menu = nav.map(([label, to]) => (
     <NavLink key={to} to={to} end={to === '/'} onClick={close}>
@@ -414,6 +436,14 @@ function App() {
                 </div>
               </div>
               <div className="actions">
+                <button
+                  className="btn neutral"
+                  disabled={!exams.length && !cycle.classTimetable?.assignments.length}
+                  onClick={() => downloadTimetable(cycle)}
+                >
+                  <Download size={17} />
+                  Download timetable
+                </button>
                 <button className="btn" onClick={() => setModal('import')}>
                   <Upload size={17} />
                   Import data
@@ -518,19 +548,48 @@ function App() {
           )}
           {modal === 'cycles' &&
             cycles.map((c, i) => (
-              <button
-                className="choice between"
-                key={i}
-                onClick={() => {
-                  setDay(c.exams[0]?.day ?? today)
-                  setIdx(i)
-                  close()
-                }}
-              >
-                {cycleLabel(c)}
-                {i === idx && <Check size={17} />}
-              </button>
+              <div className="choice between" key={i}>
+                <button
+                  className="flex items-center gap-2"
+                  onClick={() => {
+                    setDay(c.exams[0]?.day ?? today)
+                    setIdx(i)
+                    close()
+                  }}
+                >
+                  {cycleLabel(c)}
+                  {i === idx && <Check size={17} />}
+                </button>
+                <button
+                  className="round outline"
+                  aria-label={`Delete ${cycleLabel(c)} timetable`}
+                  title="Delete timetable"
+                  onClick={() => {
+                    setDeleteTarget(i)
+                    setModal('deleteCycle')
+                  }}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
             ))}
+          {modal === 'deleteCycle' && deleteTarget !== null && (
+            <>
+              <p>
+                Delete the timetable for {cycleLabel(cycles[deleteTarget])}? Its exams, imported
+                class data and cycle notifications will be removed from this device.
+                {cycles.length === 1 && ' A blank current cycle will remain.'}
+              </p>
+              <div className="inline-actions mt-5">
+                <button className="btn neutral" onClick={() => { setDeleteTarget(null); close() }}>
+                  Cancel
+                </button>
+                <button className="btn yellow" onClick={() => deleteCycle(deleteTarget)}>
+                  <Trash2 size={16} /> Delete timetable
+                </button>
+              </div>
+            </>
+          )}
           {modal === 'settings' && (
             <>
               <label className="between choice">
